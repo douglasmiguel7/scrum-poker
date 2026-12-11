@@ -3,7 +3,7 @@ import common from './environment.common'
 
 export const environment: EnvironmentType = {
   ...common,
-  appUrl: 'https://estimeai.com.br',
+  appUrl: 'https://app.estimeai.com.br',
   firebaseOptions: {
     projectId: 'scrum-poker-f387c',
     appId: '1:257699867582:web:d4e569c7ad67e3a8a627ef',
