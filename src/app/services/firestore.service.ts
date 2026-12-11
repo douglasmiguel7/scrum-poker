@@ -134,10 +134,10 @@ export class FirestoreService {
     return snapshot.exists()
   }
 
-  save(name: CollectionName, key: string, data: unknown): void {
+  save(name: CollectionName, key: string, data: unknown): Promise<void> {
     const reference = this.getDocumentReference(name, key)
 
-    setDoc(reference, data)
+    return setDoc(reference, data)
   }
 
   update(name: CollectionName, key: string, data: unknown): void {

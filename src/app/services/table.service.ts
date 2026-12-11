@@ -61,11 +61,11 @@ export class TableService {
       updatedAt: now,
     }
 
-    this.firestoreService.save('tables', id, table)
+    // Wait for both writes: reloading the page cancels pending ones.
+    await this.firestoreService.save('tables', id, table)
+    await this.ownerService.createByTableId(id)
 
     localStorage.setItem(TABLE_ID_KEY, id)
-
-    await this.ownerService.createByTableId(id)
 
     window.location.reload()
   }
