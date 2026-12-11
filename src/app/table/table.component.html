@@ -15,9 +15,13 @@
 @let votesEstimationTotal = votesEstimationTotal$ | async;
 @let votesEstimationAverage = votesEstimationAverage$ | async;
 @let voteValueQuantities = voteValueQuantities$ | async;
+<!--
+  Countdown hidden for now: it loses sync when someone joins late or reloads
+  the page. Uncomment these lines and the countdown block below to bring it back.
 @let countdown = countdown$ | async;
 @let countdownStarted = countdownStarted$ | async;
 @let minutes = minutes$ | async;
+-->
 @let isOwner = owner && user && owner.id === user.id;
 @let isSpectator = role === 'spectator';
 @let isPlayer = role === 'player';
@@ -28,620 +32,725 @@
 @let allPlayersVoted = hasPlayers && players.length === votes.length;
 @let awaitingOneVote = votesRemaining === 1;
 
-<nz-layout>
+<div class="flex h-dvh flex-col bg-white">
   <!-- page header -->
-  <nz-header nzTheme="light" nz-flex nzJustify="space-between" nzAlign="center">
-    <nz-space nzSize="middle">
-      <h2 *nzSpaceItem nz-typography class="!m-0">💡Scrum Poker</h2>
-      <span *nzSpaceItem nz-typography nzType="secondary">
+  <header class="flex items-center justify-between gap-3 px-4 py-2 lg:px-6">
+    <div class="flex min-w-0 items-baseline gap-2">
+      <h2 nz-typography class="!m-0 whitespace-nowrap !text-lg lg:!text-2xl">
+        💡Scrum Poker
+      </h2>
+      <span nz-typography nzType="secondary" class="hidden lg:inline">
         {{ env.appVersion }}
       </span>
-    </nz-space>
-    <span nz-typography>
+    </div>
+    <span nz-typography class="hidden lg:inline">
       Feito com ❤️ por
       <a href="https://cafezinholabs.com" target="_blank" rel="noopener">
         <u><strong>Cafezinho Labs</strong></u>
       </a>
     </span>
-    <div nz-flex nzAlign="center" nzGap="small">
-      <nz-avatar [nzText]="user?.name?.charAt(0)"></nz-avatar>
+    <div class="flex min-w-0 items-center gap-2">
+      <nz-avatar class="flex-none" [nzText]="user?.name?.charAt(0)"></nz-avatar>
       <span
         nz-typography
         nzEditable
         nzEditTooltip="alterar nome"
+        class="min-w-0 truncate"
         [nzContent]="user?.name"
         (nzContentChange)="handleUsernameChange($event)"
       ></span>
     </div>
-  </nz-header>
+  </header>
 
   <nz-divider class="!m-0"></nz-divider>
 
   <!-- page content header -->
-  <nz-page-header style="padding-bottom: 0; padding-top: 0;">
-    <nz-page-header-title>
-      <span
-        nz-typography
-        [nzEditable]="isOwner"
-        [nzEditIcon]="editableIcon"
-        nzEditTooltip="alterar nome"
-        (nzContentChange)="handleTableNameChange($event)"
-        [nzContent]="currentTable?.name"
+  <div
+    class="flex items-center justify-between gap-3 px-4 py-2 lg:gap-6 lg:px-6 lg:py-3"
+  >
+    <div class="min-w-0">
+      <h4 nz-typography class="!m-0 truncate">
+        <span
+          nz-typography
+          [nzEditable]="isOwner"
+          [nzEditIcon]="editableIcon"
+          nzEditTooltip="alterar nome"
+          (nzContentChange)="handleTableNameChange($event)"
+          [nzContent]="currentTable?.name"
+        >
+          <ng-template #editableIcon>
+            <span
+              nz-icon
+              nzType="edit"
+              nzTheme="outline"
+              class="text-base"
+            ></span>
+          </ng-template>
+        </span>
+      </h4>
+      <span nz-typography nzType="secondary" class="hidden lg:inline">
+        criado por
+        <strong>
+          @if (isOwner) {
+            você
+          }
+
+          @if (!isOwner) {
+            {{ owner?.name }}
+          }
+        </strong>
+      </span>
+    </div>
+
+    <!-- table actions, only on small screens -->
+    <div class="flex flex-none items-center gap-1 lg:hidden">
+      <button
+        nz-button
+        nzType="link"
+        class="!px-2"
+        (click)="
+          handleCopyTableLink(
+            env.appUrl + env.tablesEndpoint + '/' + currentTable?.id
+          )
+        "
       >
-        <ng-template #editableIcon>
+        <span
+          nz-icon
+          [nzType]="tableLinkCopied ? 'check' : 'link'"
+          nzTheme="outline"
+        ></span>
+        @if (tableLinkCopied) {
+          Link copiado
+        }
+
+        @if (!tableLinkCopied) {
+          Copiar link
+        }
+      </button>
+      <button
+        nz-button
+        nzType="text"
+        nz-dropdown
+        nzTrigger="click"
+        nzPlacement="bottomRight"
+        aria-label="mais opções"
+        [nzDropdownMenu]="mobileTableMenu"
+        [nzLoading]="changingUserRole || loadingTable"
+      >
+        @if (!changingUserRole && !loadingTable) {
           <span
             nz-icon
-            nzType="edit"
+            nzType="ellipsis"
             nzTheme="outline"
-            class="text-base"
+            class="text-lg"
           ></span>
-        </ng-template>
-      </span>
-    </nz-page-header-title>
-    <nz-page-header-subtitle>
-      criado por
-      <strong>
-        @if (isOwner) {
-          você
         }
-
-        @if (!isOwner) {
-          {{ owner?.name }}
-        }
-      </strong>
-    </nz-page-header-subtitle>
-
-    <nz-page-header-extra>
-      <nz-space nzSize="middle" nzAlign="center">
-        @if (countdown) {
-          <nz-space *nzSpaceItem nzSize="small" nzAlign="center">
-            <countdown
-              *nzSpaceItem
-              [config]="countdown"
-              (event)="handleCountdownEvent($event)"
-            />
-
-            <span
-              *nzSpaceItem
-              nz-icon
-              nzType="info-circle"
-              nzTheme="outline"
-              nz-tooltip
-              nzTooltipTitle="devido um problema de sincronização deve ser iniciado apenas quando todos estiverem sentados na mesa; recarregar a página também pode causar perda da sincronização da contagem regressiva"
-              nzTooltipPlacement="bottom"
-            ></span>
-          </nz-space>
-        }
-
-        @if (isOwner) {
-          <button
-            *nzSpaceItem
-            class="!p-0"
-            nz-button
-            nzType="link"
-            nz-dropdown
-            nzTrigger="click"
-            [nzDropdownMenu]="countdownStartMenu"
-            [disabled]="countdownStarted"
+      </button>
+      <nz-dropdown-menu #mobileTableMenu>
+        <ul nz-menu>
+          <li
+            tabindex="1"
+            nz-menu-item
+            (click)="handleUserRoleChange()"
+            (keyup)="handleUserRoleChange()"
           >
-            <span nz-icon nzType="play-circle" nzTheme="outline"></span>
-            Iniciar
-            <span nz-icon nzType="down"></span>
-          </button>
-          <nz-dropdown-menu #countdownStartMenu>
-            <ul nz-menu>
-              @for (minute of minutes; track minute.id) {
-                <li
-                  tabindex="1"
-                  nz-menu-item
-                  (click)="handleStartCountdown(minute.value)"
-                  (keyup)="handleStartCountdown(minute.value)"
-                >
-                  <a>
-                    @if (minute.value === 1) {
-                      {{ minute.value }} minuto
-                    }
-
-                    @if (minute.value > 1) {
-                      {{ minute.value }} minutos
-                    }
-                  </a>
-                </li>
-              }
-            </ul>
-          </nz-dropdown-menu>
-          <button
-            *nzSpaceItem
-            nz-button
-            nzType="link"
-            class="!p-0"
-            (click)="handleAddOneMinute()"
-            [disabled]="!countdownStarted"
-          >
-            <span nz-icon nzType="plus-circle" nzTheme="outline"></span>
-            Adicionar 1 minuto
-          </button>
-          <button
-            *nzSpaceItem
-            nz-button
-            nzType="link"
-            class="!p-0"
-            (click)="handleRestartCountdown()"
-            [disabled]="!countdownStarted"
-          >
-            <span nz-icon nzType="redo" nzTheme="outline"></span>
-            Reiniciar
-          </button>
-          <button
-            *nzSpaceItem
-            nz-button
-            nzType="text"
-            nzDanger
-            class="!p-0"
-            [disabled]="!countdownStarted"
-            (click)="handleStopCountdown()"
-          >
-            <span nz-icon nzType="close-circle" nzTheme="outline"></span>
-            Parar
-          </button>
-          <nz-divider *nzSpaceItem class="!m-0" nzType="vertical"></nz-divider>
-          <button
-            *nzSpaceItem
-            nz-button
-            nzType="link"
-            nz-dropdown
-            nzTrigger="click"
-            class="!p-0"
-            [nzDropdownMenu]="tablesMenu"
-            [nzDisabled]="loadingTable"
-          >
-            @if (loadingTable) {
-              <span nz-icon nzType="loading" nzTheme="outline" nzSpin></span>
+            <span nz-icon nzType="swap" nzTheme="outline"></span>
+            @if (isSpectator) {
+              Sentar na mesa
             }
 
-            Minhas mesas
-            <span nz-icon nzType="down"></span>
-          </button>
-          <nz-dropdown-menu #tablesMenu>
-            <ul nz-menu>
+            @if (isPlayer) {
+              Ficar assistindo
+            }
+          </li>
+          <li nz-menu-divider></li>
+
+          <li
+            tabindex="1"
+            nz-menu-item
+            (click)="handleTableCreate()"
+            (keyup)="handleTableCreate()"
+          >
+            Criar nova mesa
+          </li>
+          @for (table of tables; track table.id) {
+            <li
+              tabindex="1"
+              nz-menu-item
+              (click)="handleTableSwitch(table.id)"
+              (keyup)="handleTableSwitch(table.id)"
+            >
+              Ir para "{{ table?.name }}"
+            </li>
+          }
+          @if (isOwner && tables.length) {
+            <li
+              tabindex="1"
+              nz-menu-item
+              nzDanger
+              (click)="handleCurrentTableDelete()"
+              (keyup)="handleCurrentTableDelete()"
+            >
+              Apagar esta mesa
+            </li>
+          }
+          <li nz-menu-divider></li>
+
+          <li
+            tabindex="1"
+            nz-menu-item
+            (click)="handleToggleSuggestionModal()"
+            (keyup)="handleToggleSuggestionModal()"
+          >
+            <span nz-icon nzType="bulb" nzTheme="outline"></span>
+            Faça uma sugestão
+          </li>
+
+          @if (!isOwner) {
+            <li
+              tabindex="1"
+              nz-menu-item
+              nzDanger
+              (click)="handleTableExit()"
+              (keyup)="handleTableExit()"
+            >
+              Sair da mesa
+            </li>
+          }
+        </ul>
+      </nz-dropdown-menu>
+    </div>
+
+    <!-- table actions, only on large screens -->
+    <div class="hidden flex-wrap items-center gap-x-4 gap-y-2 lg:flex">
+      <!--
+        Countdown hidden for now (see the note at the top of this file).
+      @if (countdown) {
+        <nz-space nzSize="small" nzAlign="center">
+          <countdown
+            *nzSpaceItem
+            [config]="countdown"
+            (event)="handleCountdownEvent($event)"
+          />
+
+          <span
+            *nzSpaceItem
+            nz-icon
+            nzType="info-circle"
+            nzTheme="outline"
+            nz-tooltip
+            nzTooltipTitle="devido um problema de sincronização deve ser iniciado apenas quando todos estiverem sentados na mesa; recarregar a página também pode causar perda da sincronização da contagem regressiva"
+            nzTooltipPlacement="bottom"
+          ></span>
+        </nz-space>
+      }
+
+      @if (isOwner) {
+        <button
+          class="!p-0"
+          nz-button
+          nzType="link"
+          nz-dropdown
+          nzTrigger="click"
+          [nzDropdownMenu]="countdownStartMenu"
+          [disabled]="countdownStarted"
+        >
+          <span nz-icon nzType="play-circle" nzTheme="outline"></span>
+          Iniciar
+          <span nz-icon nzType="down"></span>
+        </button>
+        <nz-dropdown-menu #countdownStartMenu>
+          <ul nz-menu>
+            @for (minute of minutes; track minute.id) {
               <li
                 tabindex="1"
                 nz-menu-item
-                (click)="handleTableCreate()"
-                (keyup)="handleTableCreate()"
+                (click)="handleStartCountdown(minute.value)"
+                (keyup)="handleStartCountdown(minute.value)"
               >
-                <a>Criar nova mesa</a>
-              </li>
+                <a>
+                  @if (minute.value === 1) {
+                    {{ minute.value }} minuto
+                  }
 
-              @if (tables.length) {
-                <li
-                  tabindex="2"
-                  nz-menu-item
-                  (click)="handleCurrentTableDelete()"
-                  (keyup)="handleCurrentTableDelete()"
-                >
-                  <a nz-typography nzType="danger">Apagar esta mesa</a>
-                </li>
-                <li nz-menu-divider></li>
-              }
-              @for (table of tables; track table.id) {
-                <li
-                  tabindex="1"
-                  nz-menu-item
-                  (click)="handleTableSwitch(table.id)"
-                  (keyup)="handleTableSwitch(table.id)"
-                >
-                  <a>Ir para "{{ table?.name }}"</a>
-                </li>
-              }
-            </ul>
-          </nz-dropdown-menu>
-        }
-        <nz-divider *nzSpaceItem class="!m-0" nzType="vertical"></nz-divider>
-        <span
-          *nzSpaceItem
-          nz-typography
-          nzCopyable
-          [nzCopyText]="
-            env.appUrl + env.tablesEndpoint + '/' + currentTable?.id
-          "
+                  @if (minute.value > 1) {
+                    {{ minute.value }} minutos
+                  }
+                </a>
+              </li>
+            }
+          </ul>
+        </nz-dropdown-menu>
+        <button
+          nz-button
+          nzType="link"
+          class="!p-0"
+          (click)="handleAddOneMinute()"
+          [disabled]="!countdownStarted"
         >
-          Copiar link da mesa
-        </span>
-        @if (!isOwner) {
-          <nz-divider *nzSpaceItem class="!m-0" nzType="vertical"></nz-divider>
-          <button
-            *nzSpaceItem
-            nz-button
-            nzDanger
-            nzType="link"
-            class="!p-0"
-            (click)="handleTableExit()"
-          >
-            Sair da mesa
-          </button>
+          <span nz-icon nzType="plus-circle" nzTheme="outline"></span>
+          Adicionar 1 minuto
+        </button>
+        <button
+          nz-button
+          nzType="link"
+          class="!p-0"
+          (click)="handleRestartCountdown()"
+          [disabled]="!countdownStarted"
+        >
+          <span nz-icon nzType="redo" nzTheme="outline"></span>
+          Reiniciar
+        </button>
+        <button
+          nz-button
+          nzType="text"
+          nzDanger
+          class="!p-0"
+          [disabled]="!countdownStarted"
+          (click)="handleStopCountdown()"
+        >
+          <span nz-icon nzType="close-circle" nzTheme="outline"></span>
+          Parar
+        </button>
+      }
+      -->
+
+      <span
+        nz-typography
+        nzCopyable
+        class="!m-0"
+        [nzCopyText]="env.appUrl + env.tablesEndpoint + '/' + currentTable?.id"
+      >
+        Copiar link da mesa
+      </span>
+
+      <button
+        nz-button
+        nzType="link"
+        class="!p-0"
+        (click)="handleUserRoleChange()"
+        [nzLoading]="changingUserRole"
+      >
+        @if (!changingUserRole) {
+          <span nz-icon nzType="swap" nzTheme="outline"></span>
         }
-      </nz-space>
-    </nz-page-header-extra>
-  </nz-page-header>
+
+        @if (!changingUserRole && isSpectator) {
+          Sentar na mesa
+        }
+
+        @if (!changingUserRole && isPlayer) {
+          Ficar assistindo
+        }
+      </button>
+
+      <button
+        nz-button
+        nzType="link"
+        nz-dropdown
+        nzTrigger="click"
+        class="!p-0"
+        [nzDropdownMenu]="tablesMenu"
+        [nzDisabled]="loadingTable"
+      >
+        @if (loadingTable) {
+          <span nz-icon nzType="loading" nzTheme="outline" nzSpin></span>
+        }
+
+        Minhas mesas
+        <span nz-icon nzType="down"></span>
+      </button>
+      <nz-dropdown-menu #tablesMenu>
+        <ul nz-menu>
+          <li
+            tabindex="1"
+            nz-menu-item
+            (click)="handleTableCreate()"
+            (keyup)="handleTableCreate()"
+          >
+            <a>Criar nova mesa</a>
+          </li>
+
+          @if (isOwner && tables.length) {
+            <li
+              tabindex="2"
+              nz-menu-item
+              (click)="handleCurrentTableDelete()"
+              (keyup)="handleCurrentTableDelete()"
+            >
+              <a nz-typography nzType="danger">Apagar esta mesa</a>
+            </li>
+          }
+
+          @if (tables.length) {
+            <li nz-menu-divider></li>
+          }
+          @for (table of tables; track table.id) {
+            <li
+              tabindex="1"
+              nz-menu-item
+              (click)="handleTableSwitch(table.id)"
+              (keyup)="handleTableSwitch(table.id)"
+            >
+              <a>Ir para "{{ table?.name }}"</a>
+            </li>
+          }
+        </ul>
+      </nz-dropdown-menu>
+
+      <button
+        nz-button
+        nzType="link"
+        class="!p-0"
+        (click)="handleToggleSuggestionModal()"
+      >
+        <span nz-icon nzType="bulb" nzTheme="outline"></span>
+        Faça uma sugestão
+      </button>
+
+      @if (!isOwner) {
+        <button
+          nz-button
+          nzDanger
+          nzType="link"
+          class="!p-0"
+          (click)="handleTableExit()"
+        >
+          Sair da mesa
+        </button>
+      }
+    </div>
+  </div>
+
+  <nz-modal
+    [(nzVisible)]="suggestionModalOpen"
+    nzTitle="Sugestão"
+    (nzOnCancel)="handleToggleSuggestionModal()"
+  >
+    <div *nzModalContent>
+      <form nz-form nzLayout="vertical" [formGroup]="createSuggestionForm">
+        <nz-form-item>
+          <nz-form-label nzRequired nzLabelWrap>
+            Faça aqui sua sugestão, crítica ou relate um bug
+          </nz-form-label>
+          <nz-form-control>
+            <textarea nz-input formControlName="text" class="w-full"></textarea>
+          </nz-form-control>
+        </nz-form-item>
+      </form>
+    </div>
+    <div *nzModalFooter>
+      <button
+        nz-button
+        nzType="default"
+        (click)="handleToggleSuggestionModal()"
+      >
+        Cancelar
+      </button>
+      <button
+        nz-button
+        nzType="primary"
+        (click)="handleSendSuggestion()"
+        [disabled]="createSuggestionForm.invalid"
+      >
+        Enviar
+      </button>
+    </div>
+  </nz-modal>
+
+  <!-- section tabs, only on small screens -->
+  <div class="flex gap-2 px-4 pb-3 lg:hidden">
+    <button
+      nz-button
+      class="flex-1"
+      [nzType]="mobileSection === 'voting' ? 'primary' : 'default'"
+      (click)="handleMobileSectionChange('voting')"
+    >
+      Votação
+    </button>
+    <button
+      nz-button
+      class="flex-1"
+      [nzType]="mobileSection === 'people' ? 'primary' : 'default'"
+      (click)="handleMobileSectionChange('people')"
+    >
+      Pessoas ({{ players.length + spectators.length }})
+    </button>
+    <button
+      nz-button
+      class="flex-1"
+      [nzType]="mobileSection === 'tasks' ? 'primary' : 'default'"
+      (click)="handleMobileSectionChange('tasks')"
+    >
+      Tarefas ({{ tasks.length }})
+    </button>
+  </div>
 
   <nz-divider class="!m-0"></nz-divider>
 
-  <nz-layout>
+  <div class="flex min-h-0 flex-1">
     <!-- content left side -->
-    <nz-sider class="overflow-x-hidden overflow-y-auto">
-      <nz-space nzDirection="vertical" class="py-3 pl-3 w-full" nzSize="middle">
-        <button
-          *nzSpaceItem
-          nz-button
-          nzType="link"
-          class="!p-0"
-          (click)="handleToggleSuggestionModal()"
-          [nzLoading]="changingUserRole"
-          nzBlock
-          nz-tooltip
-          nzTooltipTitle="Faça uma sugestão, crítica ou relate um bug"
-          nzTooltipPlacement="bottom"
-        >
-          <span nz-icon nzType="bulb" nzTheme="outline"></span>
-          Faça uma sugestão
-        </button>
-        <nz-modal
-          [(nzVisible)]="suggestionModalOpen"
-          nzTitle="Sugestão"
-          (nzOnCancel)="handleToggleSuggestionModal()"
-        >
-          <div *nzModalContent>
-            <form
-              nz-form
-              nzLayout="vertical"
-              [formGroup]="createSuggestionForm"
-            >
-              <nz-form-item>
-                <nz-form-label nzRequired nzLabelWrap>
-                  Faça aqui sua sugestão, crítica ou relate um bug
-                </nz-form-label>
-                <nz-form-control>
-                  <textarea
-                    nz-input
-                    formControlName="text"
-                    class="w-full"
-                  ></textarea>
-                </nz-form-control>
-              </nz-form-item>
-            </form>
-          </div>
-          <div *nzModalFooter>
-            <button
-              nz-button
-              nzType="default"
-              (click)="handleToggleSuggestionModal()"
-            >
-              Cancelar
-            </button>
-            <button
-              nz-button
-              nzType="primary"
-              (click)="handleSendSuggestion()"
-              [disabled]="createSuggestionForm.invalid"
-            >
-              Enviar
-            </button>
-          </div>
-        </nz-modal>
-        <button
-          *nzSpaceItem
-          nz-button
-          nzType="link"
-          class="!p-0"
-          (click)="handleUserRoleChange()"
-          [nzLoading]="changingUserRole"
-          nzBlock
-        >
-          @if (!changingUserRole) {
-            <span nz-icon nzType="swap" nzTheme="outline"></span>
-          }
-
-          @if (!changingUserRole && isSpectator) {
-            Sentar na mesa
-          }
-
-          @if (!changingUserRole && isPlayer) {
-            Ficar assistindo
-          }
-        </button>
-        <div *nzSpaceItem>
-          <h4>Na mesa ({{ players.length }})</h4>
-          <nz-space nzDirection="vertical">
+    <aside
+      class="w-full overflow-y-auto overflow-x-hidden p-4 lg:!block lg:w-56 lg:flex-none"
+      [class.hidden]="mobileSection !== 'people'"
+    >
+      <div class="flex flex-col gap-4">
+        <div>
+          <h4 nz-typography>Na mesa ({{ players.length }})</h4>
+          <div class="flex flex-col gap-2">
             @for (player of players; track player.id) {
-              <nz-space *nzSpaceItem nzAlign="baseline">
+              <div class="flex min-w-0 items-center gap-2">
                 <nz-avatar
-                  *nzSpaceItem
+                  class="flex-none"
                   [nzText]="
                     user?.id === player.id ? 'V' : player.name.charAt(0)
                   "
                 />
-                <span *nzSpaceItem nz-typography nzEllipsis class="w-32">
-                  <span
-                    nz-tooltip
-                    [nzTooltipTitle]="player.name"
-                    nzTooltipPlacement="right"
-                  >
-                    @if (user?.id === player.id) {
-                      Você
-                    }
+                <span
+                  class="min-w-0 truncate"
+                  nz-tooltip
+                  [nzTooltipTitle]="player.name"
+                  nzTooltipPlacement="right"
+                >
+                  @if (user?.id === player.id) {
+                    Você
+                  }
 
-                    @if (user?.id !== player.id) {
-                      {{ player.name }}
-                    }
-                  </span>
+                  @if (user?.id !== player.id) {
+                    {{ player.name }}
+                  }
                 </span>
-              </nz-space>
+              </div>
             }
-          </nz-space>
+          </div>
         </div>
 
-        <div *nzSpaceItem>
-          <h4>Assistindo ({{ spectators.length }})</h4>
-          <nz-space nzDirection="vertical">
+        <div>
+          <h4 nz-typography>Assistindo ({{ spectators.length }})</h4>
+          <div class="flex flex-col gap-2">
             @for (spectator of spectators; track spectator.id) {
-              <nz-space *nzSpaceItem nzAlign="baseline">
+              <div class="flex min-w-0 items-center gap-2">
                 <nz-avatar
-                  *nzSpaceItem
+                  class="flex-none"
                   [nzText]="
                     user?.id === spectator.id ? 'V' : spectator.name.charAt(0)
                   "
                 />
-                <span *nzSpaceItem nz-typography nzEllipsis class="w-32">
-                  <span
-                    nz-tooltip
-                    [nzTooltipTitle]="spectator.name"
-                    nzTooltipPlacement="right"
-                  >
-                    @if (user?.id === spectator.id) {
-                      Você
-                    }
+                <span
+                  class="min-w-0 truncate"
+                  nz-tooltip
+                  [nzTooltipTitle]="spectator.name"
+                  nzTooltipPlacement="right"
+                >
+                  @if (user?.id === spectator.id) {
+                    Você
+                  }
 
-                    @if (user?.id !== spectator.id) {
-                      {{ spectator.name }}
-                    }
-                  </span>
+                  @if (user?.id !== spectator.id) {
+                    {{ spectator.name }}
+                  }
                 </span>
-              </nz-space>
+              </div>
             }
-          </nz-space>
+          </div>
         </div>
-      </nz-space>
-    </nz-sider>
-
-    <nz-divider nzType="vertical" class="!h-full !m-0"></nz-divider>
+      </div>
+    </aside>
 
     <!-- content center -->
-    <nz-content>
-      <div class="h-full" nz-flex nzJustify="center" nzAlign="center">
-        <nz-card>
-          <nz-space nzDirection="vertical" nzAlign="center">
+    <main
+      class="flex-1 overflow-y-auto p-4 lg:!block lg:border-0 lg:border-x lg:border-solid lg:border-[#f0f0f0]"
+      [class.hidden]="mobileSection !== 'voting'"
+    >
+      <div class="flex min-h-full items-start justify-center lg:items-center">
+        <nz-card class="w-full max-w-2xl">
+          <div class="flex flex-col items-center gap-4 text-center">
+            @if (selectedTask) {
+              <span nz-typography nzType="secondary" class="max-w-full">
+                Votando:
+                <strong>{{ selectedTask.title }}</strong>
+              </span>
+            }
+
             @if (!cardsRevealed) {
-              <nz-space
-                *nzSpaceItem
-                nzDirection="vertical"
-                nzAlign="center"
-                nzSize="middle"
-              >
-                <nz-space
-                  *nzSpaceItem
-                  nzDirection="vertical"
-                  nzAlign="center"
-                  [nzSize]="0"
+              <div class="flex flex-col items-center">
+                <h2 nz-typography class="!m-0 !text-xl lg:!text-3xl">
+                  @if (!hasPlayers) {
+                    Aguardando sentarem na mesa
+                  }
+
+                  @if (allPlayersVoted) {
+                    Estamos curiosos 👀
+                  }
+
+                  @if (isSpectator && hasPlayers && !allPlayersVoted) {
+                    Aguardando votação
+                  }
+
+                  @if (isPlayer && hasPlayers && !allPlayersVoted) {
+                    Escolha sua carta!
+                  }
+                </h2>
+                <h5 nz-typography class="!m-0" nzType="secondary">
+                  @if (hasPlayers && !allPlayersVoted && awaitingOneVote) {
+                    Resta
+                    {{ votesRemaining }}
+                    voto
+                  }
+
+                  @if (hasPlayers && !allPlayersVoted && !awaitingOneVote) {
+                    Restam
+                    {{ votesRemaining }}
+                    votos
+                  }
+
+                  @if (allPlayersVoted) {
+                    Aguardando revelação dos votos
+                  }
+                </h5>
+              </div>
+
+              @if (isSpectator) {
+                <button
+                  nz-button
+                  nzType="primary"
+                  class="lg:!hidden"
+                  [nzLoading]="changingUserRole"
+                  (click)="handleUserRoleChange()"
                 >
-                  <h2 *nzSpaceItem nz-typography class="!m-0">
-                    @if (!hasPlayers) {
-                      Aguardando sentarem na mesa
-                    }
+                  Sentar na mesa para votar
+                </button>
+              }
 
-                    @if (allPlayersVoted) {
-                      Estamos curiosos 👀
-                    }
-
-                    @if (isSpectator && hasPlayers && !allPlayersVoted) {
-                      Aguardando votação
-                    }
-
-                    @if (isPlayer && hasPlayers && !allPlayersVoted) {
-                      Escolha sua carta!
-                    }
-                  </h2>
-                  <h5
-                    *nzSpaceItem
-                    nz-typography
-                    class="!m-0"
-                    nzType="secondary"
-                  >
-                    @if (hasPlayers && !allPlayersVoted && awaitingOneVote) {
-                      Resta
-                      {{ votesRemaining }}
-                      voto
-                    }
-
-                    @if (hasPlayers && !allPlayersVoted && !awaitingOneVote) {
-                      Restam
-                      {{ votesRemaining }}
-                      votos
-                    }
-
-                    @if (allPlayersVoted) {
-                      Aguardando revelação dos votos
-                    }
-                  </h5>
-                </nz-space>
-
-                @if (allPlayersVoted) {
-                  <button
-                    *nzSpaceItem
-                    nz-button
-                    nzSize="large"
-                    nzType="primary"
-                    [disabled]="votes.length !== players.length"
-                    [nzLoading]="votes.length !== players.length"
-                    (click)="handleRevealCards()"
-                  >
-                    Revelar cartas
-                  </button>
-                }
-              </nz-space>
+              @if (allPlayersVoted) {
+                <button
+                  nz-button
+                  nzSize="large"
+                  nzType="primary"
+                  [disabled]="votes.length !== players.length"
+                  [nzLoading]="votes.length !== players.length"
+                  (click)="handleRevealCards()"
+                >
+                  Revelar cartas
+                </button>
+              }
             }
 
             @if (cardsRevealed) {
-              <nz-space
-                *nzSpaceItem
-                nzDirection="vertical"
-                nzAlign="center"
-                nzSize="middle"
+              <div class="flex w-full flex-col items-center gap-2">
+                <h2 nz-typography class="!m-0 !text-xl lg:!text-3xl">
+                  Resultado
+                </h2>
+                <div class="flex flex-wrap justify-center gap-2">
+                  @for (vote of votes; track vote.id) {
+                    <div class="flex w-20 flex-col items-center">
+                      <span
+                        class="w-full truncate"
+                        nz-tooltip
+                        [nzTooltipTitle]="vote.user.name"
+                      >
+                        {{ vote.user.name }}
+                      </span>
+                      <button
+                        nz-button
+                        class="overflow-hidden !p-0 !w-10 !h-16 !cursor-default"
+                        nzSize="large"
+                        nzType="primary"
+                      >
+                        {{ vote.value }}
+                      </button>
+                    </div>
+                  }
+                </div>
+              </div>
+
+              <div class="flex w-full flex-col items-center gap-2">
+                <h2 nz-typography class="!m-0 !text-xl lg:!text-3xl">
+                  Análise
+                </h2>
+                <div class="flex flex-wrap justify-center gap-2">
+                  @for (
+                    voteValueQuantity of voteValueQuantities;
+                    track voteValueQuantity.value
+                  ) {
+                    <div class="flex w-16 flex-col items-center">
+                      <span>
+                        {{ voteValueQuantity.quantity }}
+                        @if (voteValueQuantity.quantity === 1) {
+                          voto
+                        }
+
+                        @if (
+                          voteValueQuantity.quantity < 1 ||
+                          voteValueQuantity.quantity > 1
+                        ) {
+                          votos
+                        }
+                      </span>
+                      <button
+                        nz-button
+                        class="overflow-hidden !p-0 !w-10 !h-16 !cursor-default"
+                        nzSize="large"
+                        nzType="primary"
+                      >
+                        {{ voteValueQuantity.value }}
+                      </button>
+                    </div>
+                  }
+                </div>
+              </div>
+
+              <div class="flex gap-8">
+                <div
+                  class="flex flex-col items-center"
+                  nz-tooltip
+                  nzTooltipPlacement="bottom"
+                  nzTooltipTitle="soma da pontuação"
+                >
+                  <h2 nz-typography class="!m-0 !text-xl lg:!text-3xl">
+                    Total
+                  </h2>
+                  <h2 nz-typography class="!m-0 !text-xl lg:!text-3xl">
+                    {{ votesEstimationTotal }}
+                  </h2>
+                </div>
+
+                <div
+                  class="flex flex-col items-center"
+                  nz-tooltip
+                  nzTooltipPlacement="bottom"
+                  nzTooltipTitle="soma da pontuação divido por quantidade de votos"
+                >
+                  <h2 nz-typography class="!m-0 !text-xl lg:!text-3xl">
+                    Média
+                  </h2>
+                  <h2 nz-typography class="!m-0 !text-xl lg:!text-3xl">
+                    {{ votesEstimationAverage }}
+                  </h2>
+                </div>
+              </div>
+
+              <button
+                nz-button
+                nzType="primary"
+                (click)="handleStartNewVoting()"
               >
-                <nz-space
-                  *nzSpaceItem
-                  nzDirection="vertical"
-                  nzAlign="center"
-                  nzSize="small"
-                >
-                  <h2 *nzSpaceItem nz-typography class="!m-0">Resultado</h2>
-                  <nz-space *nzSpaceItem nzSize="small">
-                    @for (vote of votes; track vote.id) {
-                      <nz-space
-                        *nzSpaceItem
-                        nzDirection="vertical"
-                        nzAlign="center"
-                        [nzSize]="0"
-                      >
-                        <span
-                          *nzSpaceItem
-                          nz-typography
-                          nzEllipsis
-                          class="w-20 text-center"
-                          nz-tooltip
-                          [nzTooltipTitle]="vote.user.name"
-                        >
-                          {{ vote.user.name }}
-                        </span>
-                        <button
-                          *nzSpaceItem
-                          nz-button
-                          class="overflow-hidden !p-0 !w-10 !h-16 !cursor-default"
-                          nzSize="large"
-                          nzType="primary"
-                        >
-                          {{ vote.value }}
-                        </button>
-                      </nz-space>
-                    }
-                  </nz-space>
-                </nz-space>
-
-                <nz-space
-                  *nzSpaceItem
-                  nzDirection="vertical"
-                  nzAlign="center"
-                  nzSize="small"
-                >
-                  <h2 *nzSpaceItem nz-typography class="!m-0">Análise</h2>
-                  <nz-space *nzSpaceItem nzSize="small">
-                    @for (
-                      voteValueQuantity of voteValueQuantities;
-                      track voteValueQuantity.value
-                    ) {
-                      <nz-space
-                        *nzSpaceItem
-                        nzDirection="vertical"
-                        nzAlign="center"
-                        [nzSize]="0"
-                      >
-                        <span
-                          *nzSpaceItem
-                          nz-typography
-                          class="w-10 text-center"
-                        >
-                          {{ voteValueQuantity.quantity }}
-                          @if (voteValueQuantity.quantity === 1) {
-                            voto
-                          }
-
-                          @if (
-                            voteValueQuantity.quantity < 1 ||
-                            voteValueQuantity.quantity > 1
-                          ) {
-                            votos
-                          }
-                        </span>
-                        <button
-                          *nzSpaceItem
-                          nz-button
-                          class="overflow-hidden !p-0 !w-10 !h-16 !cursor-default"
-                          nzSize="large"
-                          nzType="primary"
-                        >
-                          {{ voteValueQuantity.value }}
-                        </button>
-                      </nz-space>
-                    }
-                  </nz-space>
-                </nz-space>
-
-                <nz-space *nzSpaceItem nzSize="large">
-                  <nz-space
-                    *nzSpaceItem
-                    nzSize="small"
-                    nzAlign="center"
-                    nzDirection="vertical"
-                    [nzSize]="0"
-                    nz-tooltip
-                    nzTooltipPlacement="bottom"
-                    nzTooltipTitle="soma da pontuação"
-                  >
-                    <h2 *nzSpaceItem nz-typography class="!m-0">Total</h2>
-                    <h2 *nzSpaceItem nz-typography class="!m-0">
-                      {{ votesEstimationTotal }}
-                    </h2>
-                  </nz-space>
-
-                  <nz-space
-                    *nzSpaceItem
-                    nzSize="small"
-                    nzAlign="center"
-                    nzDirection="vertical"
-                    [nzSize]="0"
-                    nz-tooltip
-                    nzTooltipPlacement="bottom"
-                    nzTooltipTitle="soma da pontuação divido por quantidade de votos"
-                  >
-                    <h2 *nzSpaceItem nz-typography class="!m-0">Média</h2>
-                    <h2 *nzSpaceItem nz-typography class="!m-0">
-                      {{ votesEstimationAverage }}
-                    </h2>
-                  </nz-space>
-                </nz-space>
-
-                <button
-                  *nzSpaceItem
-                  nz-button
-                  nzType="primary"
-                  (click)="handleStartNewVoting()"
-                >
-                  Iniciar nova votação
-                </button>
-              </nz-space>
+                Iniciar nova votação
+              </button>
             }
-          </nz-space>
+          </div>
         </nz-card>
       </div>
-    </nz-content>
-
-    <nz-divider nzType="vertical" class="!h-full !m-0"></nz-divider>
+    </main>
 
     <!-- content right side -->
-    <nz-sider [nzWidth]="300" class="overflow-x-hidden overflow-y-auto">
-      <nz-space nzDirection="vertical" class="p-3 w-full" nzSize="small">
-        <div *nzSpaceItem>
-          <h4>Tarefas</h4>
+    <aside
+      class="w-full overflow-y-auto overflow-x-hidden p-4 lg:!block lg:w-[300px] lg:flex-none"
+      [class.hidden]="mobileSection !== 'tasks'"
+    >
+      <div class="flex flex-col gap-3">
+        <div>
+          <h4 nz-typography>Tarefas</h4>
           <nz-space [nzSplit]="spaceSplit">
             <ng-template #spaceSplit>•</ng-template>
 
@@ -670,7 +779,7 @@
           </nz-space>
         </div>
 
-        <div *nzSpaceItem>
+        <div>
           <!-- add another task button -->
           @if (!toggleAddAnotherTask) {
             <button
@@ -726,182 +835,182 @@
         </div>
 
         <!-- tasks -->
-        <div *nzSpaceItem>
-          <nz-space nzDirection="vertical" class="w-full">
-            @for (task of tasks; track task.id) {
-              <nz-card
-                *nzSpaceItem
-                nzHoverable
-                [nzTitle]="title"
-                [nzExtra]="extra"
-                class="cursor-default"
-              >
-                <ng-template #title>
-                  <p
-                    nz-typography
-                    nzEditable
-                    nzEditTooltip="alterar título"
-                    nzEllipsis
-                    [nzContent]="task.title"
-                    (nzContentChange)="handleTaskTitleChange(task.id, $event)"
-                    class="w-44"
-                  ></p>
-                </ng-template>
-                <ng-template #extra>
-                  <button
-                    nz-button
-                    nzType="link"
-                    class="!p-0"
-                    nzDanger
-                    (click)="handleDeleteTask(task.id)"
-                    nz-tooltip
-                    nzTooltipTitle="apagar tarefa"
-                  >
-                    <span nz-icon nzType="delete" nzTheme="outline"></span>
-                  </button>
-                </ng-template>
+        <div class="flex flex-col gap-3">
+          @for (task of tasks; track task.id) {
+            <nz-card
+              nzHoverable
+              [nzTitle]="title"
+              [nzExtra]="extra"
+              class="cursor-default"
+            >
+              <ng-template #title>
+                <p
+                  nz-typography
+                  nzEditable
+                  nzEditTooltip="alterar título"
+                  nzEllipsis
+                  [nzContent]="task.title"
+                  (nzContentChange)="handleTaskTitleChange(task.id, $event)"
+                  class="!m-0"
+                ></p>
+              </ng-template>
+              <ng-template #extra>
+                <button
+                  nz-button
+                  nzType="link"
+                  class="!p-0"
+                  nzDanger
+                  (click)="handleDeleteTask(task.id)"
+                  nz-tooltip
+                  nzTooltipTitle="apagar tarefa"
+                >
+                  <span nz-icon nzType="delete" nzTheme="outline"></span>
+                </button>
+              </ng-template>
 
-                <nz-space nzDirection="vertical" class="w-full" nzSize="middle">
-                  <nz-space *nzSpaceItem nzSize="small">
-                    @if (task.voted) {
-                      <nz-tag *nzSpaceItem nzColor="green" class="m-0">
-                        {{ task.estimation }}
+              <nz-space nzDirection="vertical" class="w-full" nzSize="middle">
+                <nz-space *nzSpaceItem nzSize="small">
+                  @if (task.voted) {
+                    <nz-tag *nzSpaceItem nzColor="green" class="m-0">
+                      {{ task.estimation }}
 
-                        @if (task.estimation === 1) {
-                          ponto
-                        }
+                      @if (task.estimation === 1) {
+                        ponto
+                      }
 
-                        @if (task.estimation < 1 || task.estimation > 1) {
-                          pontos
-                        }
-                      </nz-tag>
-                    }
-
-                    <span
-                      *nzSpaceItem
-                      nz-typography
-                      nzEditable
-                      [nzEditIcon]="taskEstimationEditIcon"
-                      nzEditTooltip="alterar pontuação"
-                      class="w-full"
-                      (nzContentChange)="
-                        handleTaskEstimationChange(task.id, $event)
-                      "
-                    >
-                      <ng-template #taskEstimationEditIcon>
-                        @if (task.voted) {
-                          <span nz-icon nzType="edit" nzTheme="outline"></span>
-                        }
-
-                        @if (!task.voted) {
-                          <span
-                            nz-icon
-                            nzType="plus-circle"
-                            nzTheme="outline"
-                          ></span>
-                          Adicionar pontuação
-                        }
-                      </ng-template>
-                    </span>
-                  </nz-space>
+                      @if (task.estimation < 1 || task.estimation > 1) {
+                        pontos
+                      }
+                    </nz-tag>
+                  }
 
                   <span
                     *nzSpaceItem
                     nz-typography
-                    nzEllipsis
                     nzEditable
-                    [nzEditIcon]="taskLinkEditIcon"
-                    [nzEditTooltip]="task.link ? 'alterar link' : null"
-                    [(nzContent)]="task.link"
+                    [nzEditIcon]="taskEstimationEditIcon"
+                    nzEditTooltip="alterar pontuação"
                     class="w-full"
-                    (nzContentChange)="handleTaskLinkChange(task.id, $event)"
+                    (nzContentChange)="
+                      handleTaskEstimationChange(task.id, $event)
+                    "
                   >
-                    <ng-template #taskLinkEditIcon>
-                      @if (task.link) {
+                    <ng-template #taskEstimationEditIcon>
+                      @if (task.voted) {
                         <span nz-icon nzType="edit" nzTheme="outline"></span>
                       }
 
-                      @if (!task.link) {
+                      @if (!task.voted) {
                         <span
                           nz-icon
                           nzType="plus-circle"
                           nzTheme="outline"
                         ></span>
-                        Adicionar link
+                        Adicionar pontuação
                       }
                     </ng-template>
                   </span>
+                </nz-space>
 
-                  <nz-space *nzSpaceItem>
-                    <button
+                <span
+                  *nzSpaceItem
+                  nz-typography
+                  nzEllipsis
+                  nzEditable
+                  [nzEditIcon]="taskLinkEditIcon"
+                  [nzEditTooltip]="task.link ? 'alterar link' : null"
+                  [(nzContent)]="task.link"
+                  class="w-full"
+                  (nzContentChange)="handleTaskLinkChange(task.id, $event)"
+                >
+                  <ng-template #taskLinkEditIcon>
+                    @if (task.link) {
+                      <span nz-icon nzType="edit" nzTheme="outline"></span>
+                    }
+
+                    @if (!task.link) {
+                      <span
+                        nz-icon
+                        nzType="plus-circle"
+                        nzTheme="outline"
+                      ></span>
+                      Adicionar link
+                    }
+                  </ng-template>
+                </span>
+
+                <nz-space *nzSpaceItem>
+                  <button
+                    *nzSpaceItem
+                    nz-button
+                    [nzType]="
+                      selectedTask?.id === task.id ? 'primary' : 'default'
+                    "
+                    (click)="handleSelectedTask(task)"
+                  >
+                    @if (selectedTask?.id === task.id) {
+                      Votando agora
+                    }
+
+                    @if (selectedTask?.id !== task.id && !task.voted) {
+                      Votar nesta
+                    }
+
+                    @if (selectedTask?.id !== task.id && task.voted) {
+                      Votar novamente
+                    }
+                  </button>
+
+                  @if (task.link) {
+                    <a
                       *nzSpaceItem
                       nz-button
-                      [nzType]="
-                        selectedTask?.id === task.id ? 'primary' : 'default'
-                      "
-                      (click)="handleSelectedTask(task)"
+                      nzType="link"
+                      class="!p-0"
+                      [href]="task.link"
+                      target="_blank"
                     >
-                      @if (selectedTask?.id === task.id) {
-                        Votando agora
-                      }
-
-                      @if (selectedTask?.id !== task.id && !task.voted) {
-                        Votar nesta
-                      }
-
-                      @if (selectedTask?.id !== task.id && task.voted) {
-                        Votar novamente
-                      }
-                    </button>
-
-                    @if (task.link) {
-                      <a
-                        *nzSpaceItem
-                        nz-button
-                        nzType="link"
-                        class="!p-0"
-                        [href]="task.link"
-                        target="_blank"
-                      >
-                        <span nz-icon nzType="link" nzTheme="outline"></span>
-                        Abrir link
-                      </a>
-                    }
-                  </nz-space>
+                      <span nz-icon nzType="link" nzTheme="outline"></span>
+                      Abrir link
+                    </a>
+                  }
                 </nz-space>
-              </nz-card>
-            }
-          </nz-space>
+              </nz-space>
+            </nz-card>
+          }
         </div>
-      </nz-space>
-    </nz-sider>
-  </nz-layout>
-
-  <nz-divider class="!m-0"></nz-divider>
+      </div>
+    </aside>
+  </div>
 
   <!-- page footer -->
   @if (role === 'player') {
-    <nz-footer nz-flex nzJustify="center" nzGap="large">
-      @for (card of cards; track card.id) {
-        <button
-          nz-button
-          class="overflow-hidden !p-0 !w-10 !h-16"
-          nzSize="large"
-          [nzType]="currentVote?.cardId === card.id ? 'primary' : 'dashed'"
-          (click)="handleVote(card)"
-          nz-tooltip
-          [nzTooltipTitle]="card.tip"
-          [nzTooltipTrigger]="card.tip !== null ? 'hover' : null"
-        >
-          @if (!card.icon) {
-            {{ card.value }}
-          }
+    <footer class="lg:!block" [class.hidden]="mobileSection !== 'voting'">
+      <nz-divider class="!m-0"></nz-divider>
+      <div
+        class="flex snap-x gap-3 overflow-x-auto px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 [mask-image:linear-gradient(to_right,black_calc(100%-48px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden after:w-9 after:flex-none after:content-[''] sm:justify-center sm:overflow-visible sm:[mask-image:none] sm:after:hidden"
+      >
+        @for (card of cards; track card.id) {
+          <button
+            nz-button
+            class="flex-none snap-start scroll-ml-4 overflow-hidden !p-0 !w-12 !h-16"
+            nzSize="large"
+            [nzType]="currentVote?.cardId === card.id ? 'primary' : 'dashed'"
+            (click)="handleVote(card)"
+            nz-tooltip
+            [nzTooltipTitle]="card.tip"
+            [nzTooltipTrigger]="card.tip !== null ? 'hover' : null"
+          >
+            @if (!card.icon) {
+              {{ card.value }}
+            }
 
-          @if (card.icon) {
-            <span nz-icon [nzType]="card.icon" nzTheme="outline"></span>
-          }
-        </button>
-      }
-    </nz-footer>
+            @if (card.icon) {
+              <span nz-icon [nzType]="card.icon" nzTheme="outline"></span>
+            }
+          </button>
+        }
+      </div>
+    </footer>
   }
-</nz-layout>
+</div>

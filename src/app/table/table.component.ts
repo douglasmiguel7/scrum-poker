@@ -1,3 +1,4 @@
+import { Clipboard } from '@angular/cdk/clipboard'
 import { CommonModule } from '@angular/common'
 import { Component, OnInit } from '@angular/core'
 
@@ -17,9 +18,7 @@ import { NzFlexModule } from 'ng-zorro-antd/flex'
 import { NzFormModule } from 'ng-zorro-antd/form'
 import { NzIconModule } from 'ng-zorro-antd/icon'
 import { NzInputModule } from 'ng-zorro-antd/input'
-import { NzLayoutModule } from 'ng-zorro-antd/layout'
 import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal'
-import { NzPageHeaderModule } from 'ng-zorro-antd/page-header'
 import { NzSpaceModule } from 'ng-zorro-antd/space'
 import { NzTagModule } from 'ng-zorro-antd/tag'
 import { NzToolTipModule } from 'ng-zorro-antd/tooltip'
@@ -51,6 +50,8 @@ import { VoteService } from '../services/vote.service'
 import { init } from '../utils/id'
 import { sleep } from '../utils/thread'
 
+type MobileSection = 'voting' | 'people' | 'tasks'
+
 @Component({
   selector: 'app-table',
   standalone: true,
@@ -58,13 +59,11 @@ import { sleep } from '../utils/thread'
     CommonModule,
     NzDropDownModule,
     NzButtonModule,
-    NzLayoutModule,
     NzTypographyModule,
     NzFlexModule,
     NzIconModule,
     NzDividerModule,
     NzAvatarModule,
-    NzPageHeaderModule,
     NzSpaceModule,
     NzFormModule,
     CountdownModule,
@@ -92,7 +91,9 @@ export class TableComponent implements OnInit {
     link: new FormControl(''),
   })
   changingUserRole = false
+  mobileSection: MobileSection = 'voting'
   loadingTable = false
+  tableLinkCopied = false
   suggestionModalOpen = false
   createSuggestionForm = new FormGroup({
     text: new FormControl('', {
@@ -136,6 +137,7 @@ export class TableComponent implements OnInit {
     private minuteService: MinuteService,
     private suggestionService: SuggestionService,
     private modalService: NzModalService,
+    private clipboard: Clipboard,
   ) {
     init(this.route)
 
@@ -168,7 +170,9 @@ export class TableComponent implements OnInit {
     this.userService.create()
     this.spectatorService.create()
     this.userRoleService.create()
-    this.countdownService.create()
+    // Countdown hidden for now: it loses sync when someone joins late or
+    // reloads the page. Uncomment to bring it back with the template block.
+    // this.countdownService.create()
   }
 
   async handleUsernameChange(name: string) {
@@ -221,6 +225,11 @@ export class TableComponent implements OnInit {
 
   handleSelectedTask(task: Task) {
     this.taskService.select(task)
+    this.mobileSection = 'voting'
+  }
+
+  handleMobileSectionChange(section: MobileSection) {
+    this.mobileSection = section
   }
 
   handleTaskEstimationChange(id: string, value: string) {
@@ -289,6 +298,17 @@ export class TableComponent implements OnInit {
 
   handleTableExit() {
     this.tableService.exit()
+  }
+
+  async handleCopyTableLink(link: string) {
+    const copied = this.clipboard.copy(link)
+    if (!copied) {
+      return
+    }
+
+    this.tableLinkCopied = true
+    await sleep(2000)
+    this.tableLinkCopied = false
   }
 
   handleToggleSuggestionModal() {

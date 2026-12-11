@@ -21,9 +21,11 @@ import { IconDefinition } from '@ant-design/icons-angular'
 import {
   BranchesOutline,
   BulbOutline,
+  CheckOutline,
   CloseCircleOutline,
   CoffeeOutline,
   DeleteOutline,
+  EllipsisOutline,
   EnterOutline,
   GithubOutline,
   InfoCircleOutline,
@@ -63,6 +65,8 @@ const icons: IconDefinition[] = [
   InfoCircleOutline,
   LoadingOutline,
   BulbOutline,
+  CheckOutline,
+  EllipsisOutline,
 ]
 
 export const appConfig: ApplicationConfig = {
