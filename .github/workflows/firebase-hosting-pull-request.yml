@@ -1,11 +1,30 @@
 name: Deploy to Firebase Hosting on Pull Request
 
-on: pull_request
+# Previews only when something that ends up in the build changes.
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'angular.json'
+      - 'tailwind.config.js'
+      - 'tsconfig.json'
+      - 'tsconfig.app.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'firebase.json'
+      - '.firebaserc'
+      - '.nvmrc'
+      - '.github/workflows/firebase-hosting-pull-request.yml'
 
 permissions:
   checks: write
   contents: read
   pull-requests: write
+
+concurrency:
+  group: firebase-hosting-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   build_and_preview:
@@ -18,12 +37,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Node
-        uses: actions/setup-node@v3
+        id: setup-node
+        uses: actions/setup-node@v4
         with:
           node-version-file: '.nvmrc'
 
+      # Same cache as the production deploy: on a hit, `npm ci` is skipped.
+      - name: Cache node_modules
+        id: node-modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node${{ steps.setup-node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install Dependencies
-        run: npm i
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
 
       - name: Build
         run: npm run build
