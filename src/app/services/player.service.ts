@@ -1,20 +1,16 @@
 import { Injectable } from '@angular/core'
 import { where } from '@angular/fire/firestore'
-import { ActivatedRoute } from '@angular/router'
 import { Observable, switchMap } from 'rxjs'
 import { Player } from '../model/player.model'
 import { User } from '../model/user.model'
-import { getMergedId, getTableId } from '../utils/id'
+import { getMergedId, tableId$ } from '../utils/id'
 import { FirestoreService } from './firestore.service'
 
 @Injectable({
   providedIn: 'root',
 })
 export class PlayerService {
-  constructor(
-    private firestoreService: FirestoreService,
-    private route: ActivatedRoute,
-  ) {}
+  constructor(private firestoreService: FirestoreService) {}
 
   async create(): Promise<void> {
     const { id, tableId, userId } = getMergedId()
@@ -44,20 +40,19 @@ export class PlayerService {
   }
 
   getPlayersObservable(): Observable<User[]> {
-    const tableId = getTableId()
-
-    return this.firestoreService
-      .getCollecitonObservable<Player>(
-        'players',
-        where('tableId', '==', tableId),
-      )
-      .pipe(
-        switchMap((players) =>
-          this.firestoreService.getCollectionObservableByIds<User>(
-            'users',
-            ...players.map((player) => player.userId),
-          ),
+    return tableId$.pipe(
+      switchMap((tableId) =>
+        this.firestoreService.getCollecitonObservable<Player>(
+          'players',
+          where('tableId', '==', tableId),
         ),
-      )
+      ),
+      switchMap((players) =>
+        this.firestoreService.getCollectionObservableByIds<User>(
+          'users',
+          ...players.map((player) => player.userId),
+        ),
+      ),
+    )
   }
 }

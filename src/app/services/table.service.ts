@@ -1,10 +1,18 @@
 import { Injectable } from '@angular/core'
 import { orderBy, where } from '@angular/fire/firestore'
-import { Observable } from 'rxjs'
+import { Router } from '@angular/router'
+import { Observable, switchMap } from 'rxjs'
+import { environment } from '../../environments/environment'
 import { Table } from '../model/table.model'
 import { TABLE_ID_KEY } from '../utils/constant'
 import { getCurrentDate } from '../utils/date'
-import { getMergedId, getTableId, getUserId, randomId } from '../utils/id'
+import {
+  getMergedId,
+  getTableId,
+  getUserId,
+  randomId,
+  tableId$,
+} from '../utils/id'
 import { FirestoreService } from './firestore.service'
 import { OwnerService } from './owner.service'
 
@@ -15,7 +23,24 @@ export class TableService {
   constructor(
     private firestoreService: FirestoreService,
     private ownerService: OwnerService,
+    private router: Router,
   ) {}
+
+  private async open(tableId: string): Promise<void> {
+    await this.router.navigateByUrl(`${environment.tablesEndpoint}/${tableId}`)
+  }
+
+  // Removes the current user from the table on screen before opening another.
+  private async leaveCurrent(): Promise<void> {
+    const { id } = getMergedId()
+
+    await Promise.all([
+      this.firestoreService.delete('votes', id),
+      this.firestoreService.delete('players', id),
+      this.firestoreService.delete('spectators', id),
+      this.firestoreService.delete('userRoles', id),
+    ])
+  }
 
   async create(): Promise<void> {
     const id = getTableId()
@@ -61,25 +86,37 @@ export class TableService {
       updatedAt: now,
     }
 
-    // Wait for both writes: reloading the page cancels pending ones.
     await this.firestoreService.save('tables', id, table)
     await this.ownerService.createByTableId(id)
 
+    await this.leaveCurrent()
+
     localStorage.setItem(TABLE_ID_KEY, id)
 
-    window.location.reload()
+    await this.open(id)
   }
 
-  getTableObservable(): Observable<Table> {
-    return this.firestoreService.getDocumentObservable('tables', getTableId())
+  getTableObservable(): Observable<Table | null> {
+    return tableId$.pipe(
+      switchMap((tableId) =>
+        this.firestoreService.getDocumentOrNullObservable<Table>(
+          'tables',
+          tableId,
+        ),
+      ),
+    )
   }
 
   getTablesObservable(): Observable<Table[]> {
-    return this.firestoreService.getCollecitonObservable<Table>(
-      'tables',
-      where('id', '!=', getTableId()),
-      where('ownerId', '==', getUserId()),
-      orderBy('createdAt', 'desc'),
+    return tableId$.pipe(
+      switchMap((tableId) =>
+        this.firestoreService.getCollecitonObservable<Table>(
+          'tables',
+          where('id', '!=', tableId),
+          where('ownerId', '==', getUserId()),
+          orderBy('createdAt', 'desc'),
+        ),
+      ),
     )
   }
 
@@ -106,34 +143,26 @@ export class TableService {
   }
 
   async switch(tableId: string): Promise<void> {
-    const { id } = getMergedId()
-
-    const promises = [
-      this.firestoreService.delete('votes', id),
-      this.firestoreService.delete('players', id),
-      this.firestoreService.delete('spectators', id),
-      this.firestoreService.delete('userRoles', id),
-    ]
-
-    await Promise.all(promises)
+    await this.leaveCurrent()
 
     localStorage.setItem(TABLE_ID_KEY, tableId)
-    window.location.reload()
+
+    await this.open(tableId)
   }
 
+  // Back to the last table of the user's own, or a new one.
   async exit(): Promise<void> {
-    const { id } = getMergedId()
+    await this.leaveCurrent()
 
-    const promises = [
-      this.firestoreService.delete('votes', id),
-      this.firestoreService.delete('players', id),
-      this.firestoreService.delete('spectators', id),
-      this.firestoreService.delete('userRoles', id),
-    ]
+    const tableId = localStorage.getItem(TABLE_ID_KEY)
+    const ownTableId = tableId && tableId !== getTableId() ? tableId : null
 
-    await Promise.all(promises)
+    if (!ownTableId) {
+      await this.createNew()
+      return
+    }
 
-    window.location.href = '/'
+    await this.open(ownTableId)
   }
 
   async deleteCurrent(): Promise<void> {
@@ -146,7 +175,9 @@ export class TableService {
       orderBy('createdAt', 'desc'),
     )
 
-    localStorage.setItem(TABLE_ID_KEY, tables[0].id)
+    const nextTableId = tables[0].id
+
+    localStorage.setItem(TABLE_ID_KEY, nextTableId)
 
     await this.firestoreService.delete('tables', tableId)
     await this.firestoreService.delete('countdowns', tableId)
@@ -156,7 +187,8 @@ export class TableService {
     await this.firestoreService.deleteByTableId('userRoles', tableId)
     await this.firestoreService.deleteByTableId('tasks', tableId)
     await this.firestoreService.deleteByTableId('votes', tableId)
+    await this.firestoreService.delete('selectedTasks', tableId)
 
-    window.location.reload()
+    await this.open(nextTableId)
   }
 }

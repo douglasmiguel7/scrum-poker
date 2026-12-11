@@ -1,9 +1,9 @@
 import { Injectable } from '@angular/core'
-import { Observable, switchMap } from 'rxjs'
+import { Observable, of, switchMap } from 'rxjs'
 import { Owner } from '../model/owner.model'
 import { Table } from '../model/table.model'
 import { User } from '../model/user.model'
-import { getTableId, getUserId } from '../utils/id'
+import { getTableId, getUserId, tableId$ } from '../utils/id'
 import { FirestoreService } from './firestore.service'
 
 @Injectable({
@@ -43,16 +43,22 @@ export class OwnerService {
 
   // The owner comes from the table itself: some tables lost their `owners`
   // document when the page reloaded before the write finished.
-  getOwnerObservable(): Observable<User> {
-    return this.firestoreService
-      .getDocumentObservable<Table>('tables', getTableId())
-      .pipe(
-        switchMap((table: Table) =>
-          this.firestoreService.getDocumentObservable<User>(
-            'users',
-            table.ownerId,
-          ),
+  getOwnerObservable(): Observable<User | null> {
+    return tableId$.pipe(
+      switchMap((tableId) =>
+        this.firestoreService.getDocumentOrNullObservable<Table>(
+          'tables',
+          tableId,
         ),
-      )
+      ),
+      switchMap((table) =>
+        table
+          ? this.firestoreService.getDocumentOrNullObservable<User>(
+              'users',
+              table.ownerId,
+            )
+          : of(null),
+      ),
+    )
   }
 }

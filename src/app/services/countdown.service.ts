@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core'
 import { CountdownEvent } from 'ngx-countdown'
-import { map, Observable } from 'rxjs'
+import { map, Observable, switchMap } from 'rxjs'
 import { Countdown } from '../model/countdown.model'
-import { getTableId } from '../utils/id'
+import { getTableId, tableId$ } from '../utils/id'
 import { FirestoreService } from './firestore.service'
 
 @Injectable({
@@ -28,8 +28,15 @@ export class CountdownService {
   }
 
   getCountdownObservable(): Observable<Countdown> {
-    return this.firestoreService
-      .getDocumentObservable<Countdown>('countdowns', getTableId())
+    return tableId$
+      .pipe(
+        switchMap((tableId) =>
+          this.firestoreService.getDocumentObservable<Countdown>(
+            'countdowns',
+            tableId,
+          ),
+        ),
+      )
       .pipe(
         map((countdown) => {
           this.started = countdown.started

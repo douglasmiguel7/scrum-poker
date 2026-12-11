@@ -1,11 +1,11 @@
 import { Injectable } from '@angular/core'
 import { where } from '@angular/fire/firestore'
-import { map, Observable } from 'rxjs'
+import { map, Observable, switchMap } from 'rxjs'
 import { Card } from '../model/card.model'
 import { User } from '../model/user.model'
 import { Vote, VoteValueQuantity } from '../model/vote.model'
 import { getCurrentDate } from '../utils/date'
-import { getMergedId, getTableId } from '../utils/id'
+import { getMergedId, tableId$ } from '../utils/id'
 import { FirestoreService } from './firestore.service'
 
 @Injectable({
@@ -81,16 +81,25 @@ export class VoteService {
     this.firestoreService.delete('votes', id)
   }
 
-  getVoteObservable(): Observable<Vote> {
-    const { id } = getMergedId()
-
-    return this.firestoreService.getDocumentObservable('votes', id)
+  getVoteObservable(): Observable<Vote | null> {
+    return tableId$.pipe(
+      switchMap(() =>
+        this.firestoreService.getDocumentOrNullObservable<Vote>(
+          'votes',
+          getMergedId().id,
+        ),
+      ),
+    )
   }
 
   getVotesObservable(): Observable<Vote[]> {
-    return this.firestoreService.getCollecitonObservable(
-      'votes',
-      where('tableId', '==', getTableId()),
+    return tableId$.pipe(
+      switchMap((tableId) =>
+        this.firestoreService.getCollecitonObservable<Vote>(
+          'votes',
+          where('tableId', '==', tableId),
+        ),
+      ),
     )
   }
 

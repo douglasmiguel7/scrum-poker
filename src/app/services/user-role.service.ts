@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core'
-import { Observable } from 'rxjs'
+import { Observable, switchMap } from 'rxjs'
 import { UserRole } from '../model/user-role.model'
-import { getMergedId } from '../utils/id'
+import { getMergedId, tableId$ } from '../utils/id'
 import { FirestoreService } from './firestore.service'
 import { PlayerService } from './player.service'
 import { SpectatorService } from './spectator.service'
@@ -34,10 +34,15 @@ export class UserRoleService {
     this.firestoreService.save('userRoles', id, userRole)
   }
 
-  getUserRoleObservable(): Observable<UserRole> {
-    const { id } = getMergedId()
-
-    return this.firestoreService.getDocumentObservable('userRoles', id)
+  getUserRoleObservable(): Observable<UserRole | null> {
+    return tableId$.pipe(
+      switchMap(() =>
+        this.firestoreService.getDocumentOrNullObservable<UserRole>(
+          'userRoles',
+          getMergedId().id,
+        ),
+      ),
+    )
   }
 
   async switchRole(): Promise<void> {

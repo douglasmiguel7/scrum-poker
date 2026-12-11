@@ -1,6 +1,7 @@
 import { Clipboard } from '@angular/cdk/clipboard'
 import { CommonModule } from '@angular/common'
-import { Component, OnInit } from '@angular/core'
+import { Component, DestroyRef, OnInit } from '@angular/core'
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 
 import {
   FormControl,
@@ -25,7 +26,7 @@ import { NzToolTipModule } from 'ng-zorro-antd/tooltip'
 import { NzTypographyModule } from 'ng-zorro-antd/typography'
 import { NzWaterMarkModule } from 'ng-zorro-antd/water-mark'
 import { CountdownEvent, CountdownModule } from 'ngx-countdown'
-import { Observable } from 'rxjs'
+import { distinctUntilChanged, map, Observable } from 'rxjs'
 import { environment } from '../../environments/environment'
 import { Card } from '../model/card.model'
 import { Countdown } from '../model/countdown.model'
@@ -47,7 +48,7 @@ import { TaskService } from '../services/task.service'
 import { UserRoleService } from '../services/user-role.service'
 import { UserService } from '../services/user.service'
 import { VoteService } from '../services/vote.service'
-import { init } from '../utils/id'
+import { enterTable } from '../utils/id'
 import { sleep } from '../utils/thread'
 
 type MobileSection = 'voting' | 'people' | 'tasks'
@@ -103,18 +104,18 @@ export class TableComponent implements OnInit {
   })
 
   user$: Observable<User>
-  userRole$: Observable<UserRole>
-  table$: Observable<Table>
+  userRole$: Observable<UserRole | null>
+  table$: Observable<Table | null>
   tables$: Observable<Table[]>
-  owner$: Observable<User>
+  owner$: Observable<User | null>
   cards$: Observable<Card[]>
   players$: Observable<User[]>
   spectators$: Observable<User[]>
   tasks$: Observable<Task[]>
-  selectedTask$: Observable<Task>
+  selectedTask$: Observable<Task | null>
   taskEstimationTotal$: Observable<number>
   votes$: Observable<Vote[]>
-  vote$: Observable<Vote>
+  vote$: Observable<Vote | null>
   votesEstimationTotal$: Observable<number>
   votesEstimationAverage$: Observable<number>
   voteValueQuantities$: Observable<VoteValueQuantity[]>
@@ -138,9 +139,8 @@ export class TableComponent implements OnInit {
     private suggestionService: SuggestionService,
     private modalService: NzModalService,
     private clipboard: Clipboard,
+    private destroyRef: DestroyRef,
   ) {
-    init(this.route)
-
     this.user$ = this.userService.getUserObservable()
     this.cards$ = this.cardService.getCardsObservable()
     this.table$ = this.tableService.getTableObservable()
@@ -165,9 +165,27 @@ export class TableComponent implements OnInit {
     this.minutes$ = this.minuteService.getMinutesObservable()
   }
 
-  async ngOnInit(): Promise<void> {
-    this.tableService.create()
+  ngOnInit(): void {
     this.userService.create()
+
+    // Switching tables only changes the URL: the services follow the table id.
+    this.route.paramMap
+      .pipe(
+        map((params) => params.get('id')),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((routeTableId) => this.handleTableEnter(routeTableId))
+  }
+
+  private async handleTableEnter(routeTableId: string | null): Promise<void> {
+    enterTable(routeTableId)
+
+    this.mobileSection = 'voting'
+    this.toggleAddAnotherTask = false
+    this.loadingTable = false
+
+    await this.tableService.create()
     this.spectatorService.create()
     this.userRoleService.create()
     // Countdown hidden for now: it loses sync when someone joins late or
@@ -280,24 +298,26 @@ export class TableComponent implements OnInit {
 
   async handleTableCreate() {
     this.loadingTable = true
-    await sleep(250)
-    this.tableService.createNew()
+    await this.tableService.createNew()
+    this.loadingTable = false
   }
 
   async handleCurrentTableDelete() {
     this.loadingTable = true
-    await sleep(250)
-    this.tableService.deleteCurrent()
+    await this.tableService.deleteCurrent()
+    this.loadingTable = false
   }
 
   async handleTableSwitch(tableId: string) {
     this.loadingTable = true
-    await sleep(250)
-    this.tableService.switch(tableId)
+    await this.tableService.switch(tableId)
+    this.loadingTable = false
   }
 
-  handleTableExit() {
-    this.tableService.exit()
+  async handleTableExit() {
+    this.loadingTable = true
+    await this.tableService.exit()
+    this.loadingTable = false
   }
 
   async handleCopyTableLink(link: string) {

@@ -1,9 +1,9 @@
 import { Injectable } from '@angular/core'
 import { orderBy, where } from '@angular/fire/firestore'
-import { map, Observable, switchMap } from 'rxjs'
+import { map, Observable, of, switchMap } from 'rxjs'
 import { NewTask, SelectedTask, Task } from '../model/task.model'
 import { getCurrentDate } from '../utils/date'
-import { getTableId, randomId } from '../utils/id'
+import { getTableId, randomId, tableId$ } from '../utils/id'
 import { FirestoreService } from './firestore.service'
 
 @Injectable({
@@ -13,10 +13,14 @@ export class TaskService {
   constructor(private firestoreService: FirestoreService) {}
 
   getTasksObservable(): Observable<Task[]> {
-    return this.firestoreService.getCollecitonObservable<Task>(
-      'tasks',
-      where('tableId', '==', getTableId()),
-      orderBy('createdAt', 'desc'),
+    return tableId$.pipe(
+      switchMap((tableId) =>
+        this.firestoreService.getCollecitonObservable<Task>(
+          'tasks',
+          where('tableId', '==', tableId),
+          orderBy('createdAt', 'desc'),
+        ),
+      ),
     )
   }
 
@@ -28,17 +32,23 @@ export class TaskService {
     )
   }
 
-  getSelectedTaskIdObservable(): Observable<Task> {
-    return this.firestoreService
-      .getDocumentObservable<SelectedTask>('selectedTasks', getTableId())
-      .pipe(
-        switchMap((selectedTask) =>
-          this.firestoreService.getDocumentObservable<Task>(
-            'tasks',
-            selectedTask.id,
-          ),
+  getSelectedTaskIdObservable(): Observable<Task | null> {
+    return tableId$.pipe(
+      switchMap((tableId) =>
+        this.firestoreService.getDocumentOrNullObservable<SelectedTask>(
+          'selectedTasks',
+          tableId,
         ),
-      )
+      ),
+      switchMap((selectedTask) =>
+        selectedTask
+          ? this.firestoreService.getDocumentOrNullObservable<Task>(
+              'tasks',
+              selectedTask.id,
+            )
+          : of(null),
+      ),
+    )
   }
 
   save({ title, link }: NewTask): void {

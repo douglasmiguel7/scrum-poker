@@ -18,7 +18,7 @@ import {
   where,
 } from '@angular/fire/firestore'
 import { traceUntilFirst } from '@angular/fire/performance'
-import { filter, Observable, of } from 'rxjs'
+import { filter, map, Observable, of } from 'rxjs'
 import { CollectionName } from '../../types'
 
 @Injectable({
@@ -68,6 +68,20 @@ export class FirestoreService {
     return docData(reference).pipe(
       traceUntilFirst('firestore'),
       filter((value) => !!value),
+    )
+  }
+
+  // Like getDocumentObservable, but emits null while the document is missing,
+  // so a table switch doesn't keep showing the previous table's document.
+  getDocumentOrNullObservable<T>(
+    name: CollectionName,
+    key: string,
+  ): Observable<T | null> {
+    const reference = this.getDocumentReference(name, key)
+
+    return docData(reference).pipe(
+      traceUntilFirst('firestore'),
+      map((value) => (value as T) || null),
     )
   }
 
